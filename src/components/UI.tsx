@@ -1,21 +1,94 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
-*/
+ */
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ExternalLink, Trophy, ChevronDown, ChevronUp } from 'lucide-react';
+import { ExternalLink, Trophy, ChevronDown, ChevronUp, Play, RotateCcw } from 'lucide-react';
 import { TouchControls } from './TouchControls';
+
+function ChickenEmblem({ size = 56 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      {/* Red 3-lobe comb */}
+      <circle cx="26" cy="14" r="6" fill="#e63946" />
+      <circle cx="34" cy="12" r="7" fill="#e63946" />
+      <circle cx="41" cy="16" r="5.5" fill="#e63946" />
+      {/* Tail feather */}
+      <ellipse cx="14" cy="34" rx="7" ry="11" transform="rotate(-24 14 34)" fill="#f6e7c1" stroke="#8c5830" strokeWidth="2.2" />
+      {/* Plump body */}
+      <ellipse cx="32" cy="36" rx="18" ry="17" fill="#fff8e7" stroke="#8c5830" strokeWidth="2.4" />
+      {/* Golden wing */}
+      <ellipse cx="26" cy="39" rx="8" ry="5.5" transform="rotate(-12 26 39)" fill="#f6b93b" stroke="#b45309" strokeWidth="2" />
+      {/* Beak */}
+      <path d="M48 29 L59 33.5 L48 38 Z" fill="#ff9f1c" stroke="#b45309" strokeWidth="2" strokeLinejoin="round" />
+      {/* Red wattle */}
+      <ellipse cx="48" cy="40.5" rx="3.2" ry="4.4" fill="#d62828" />
+      {/* Eye + catchlight */}
+      <circle cx="41" cy="29" r="3.2" fill="#231914" />
+      <circle cx="42.2" cy="27.8" r="1.2" fill="#ffffff" />
+      {/* Rosy cheek */}
+      <ellipse cx="40" cy="36" rx="3.2" ry="2" fill="#ff8fa3" opacity="0.75" />
+    </svg>
+  );
+}
+
+function FoodLegend() {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-[#5c3d24] font-medium">
+      <div className="flex items-center gap-1.5">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="8" y="4" width="8" height="14" rx="4" fill="#ffca28" stroke="#b45309" strokeWidth="1.5" />
+          <path d="M6 17 Q12 22 18 17 L15 13 L12 16 L9 13 Z" fill="#4f9d3a" />
+        </svg>
+        <span className="tabular-nums font-semibold">Ngô +1</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <ellipse cx="12" cy="12" rx="5" ry="7.5" transform="rotate(-20 12 12)" fill="#4a3222" stroke="#2c1d13" strokeWidth="1.2" />
+          <path d="M10 8 L14 16" stroke="#d9b382" strokeWidth="1.2" opacity="0.65" />
+        </svg>
+        <span className="tabular-nums font-semibold">Hạt +1</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="14" r="6.5" fill="#e63946" stroke="#991b1b" strokeWidth="1.4" />
+          <path d="M8 8 L12 10 L16 8 L12 5 Z" fill="#2f9e44" />
+        </svg>
+        <span className="tabular-nums font-semibold">Dâu +2</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 15 Q9 8 12 13 T19 11" fill="none" stroke="#ec4899" strokeWidth="5" strokeLinecap="round" />
+        </svg>
+        <span className="tabular-nums font-semibold">Sâu +3</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <ellipse cx="12" cy="12.5" rx="6" ry="7.5" fill="#ffd166" stroke="#b45309" strokeWidth="1.5" />
+          <ellipse cx="9.8" cy="9.5" rx="1.5" ry="2.2" transform="rotate(-20 9.8 9.5)" fill="#fff8e1" opacity="0.9" />
+        </svg>
+        <span className="tabular-nums font-semibold">Trứng +5</span>
+      </div>
+    </div>
+  );
+}
 
 export function UI() {
   const { gameState, playerId, joinGame } = useGameStore();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [playerName, setPlayerName] = useState('');
 
   const player = playerId && gameState ? gameState.players[playerId] : null;
   const isAlive = player?.state === 'alive';
   const isDead = player?.state === 'dead';
+  const chickCount = isAlive && player ? Math.max(0, Math.floor((player.score - 1) / 3)) : 0;
+
+  const handleJoin = () => {
+    joinGame(playerName.trim() || undefined);
+  };
 
   const handleOpenNewTab = () => {
     window.open(window.location.href, '_blank');
@@ -23,148 +96,206 @@ export function UI() {
 
   return (
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between select-none">
-      {/* Touch Joystick & Boost Button (active while playing) */}
+      {/* Multi-touch floating joystick & boost button */}
       {isAlive && player && (
         <TouchControls color={player.color} canBoost={player.score > 10} />
       )}
 
       {/* Top Bar */}
       <div
-        className="flex justify-between items-start relative z-20 px-3 sm:px-4"
+        className="flex justify-between items-start relative z-20 px-3 sm:px-5"
         style={{
           paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
           paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
           paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="flex flex-col gap-0.5 sm:gap-1.5 z-10 pointer-events-none">
-          <h1
-            className="text-xl sm:text-3xl font-black text-white tracking-tighter leading-none"
-            style={{ textShadow: '0 0 10px rgba(255,255,255,0.5)' }}
-          >
-            NEON.SNAKE
-          </h1>
-          {isAlive && (
-            <div className="text-sm sm:text-xl font-mono text-white/85 font-bold">
-              Length: {Math.floor(player.score)}
-            </div>
-          )}
-        </div>
-        
-        {/* Desktop Controls Hint */}
-        <div className="absolute left-1/2 -translate-x-1/2 top-3 gap-2 opacity-80 pointer-events-none hidden sm:flex">
-          <div className="flex items-center gap-2 text-xs font-mono text-white bg-black/50 px-3 py-1.5 rounded-full border border-white/10">
-            <span className="font-bold bg-white/20 px-1.5 py-0.5 rounded text-white">A</span>
-            <span className="font-bold bg-white/20 px-1.5 py-0.5 rounded text-white">D</span>
-            <span className="text-white/70 uppercase tracking-wider text-[10px]">Turn</span>
+        <div className="flex items-center gap-2 sm:gap-2.5 z-10 pointer-events-none">
+          <div className="bg-[#fff9ea]/95 rounded-2xl p-1 sm:p-1.5 border border-[#8c5830]/25 shadow-md">
+            <ChickenEmblem size={32} />
           </div>
-          <div className="flex items-center gap-2 text-xs font-mono text-white bg-black/50 px-3 py-1.5 rounded-full border border-white/10">
-            <span className="font-bold bg-white/20 px-1.5 py-0.5 rounded text-white">SPACE</span>
-            <span className="text-white/70 uppercase tracking-wider text-[10px]">Boost</span>
+          <div className="flex flex-col leading-tight">
+            <h1
+              className="text-lg sm:text-2xl font-extrabold text-[#fff9ea] tracking-tight whitespace-nowrap"
+              style={{
+                fontFamily: 'var(--font-display)',
+                textShadow: '0 2px 0 #7c3f14, 0 4px 10px rgba(45, 70, 20, 0.45)',
+              }}
+            >
+              Hungry Chicken
+            </h1>
+            {isAlive && (
+              <div
+                className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#fff9ea] tabular-nums"
+                style={{ textShadow: '0 1px 3px rgba(36, 58, 16, 0.7)' }}
+              >
+                <span>Điểm: {Math.floor(player.score)}</span>
+                <span aria-hidden="true">·</span>
+                <span>Gà con: {chickCount}</span>
+              </div>
+            )}
           </div>
         </div>
 
+        {/* Desktop quiet control hint */}
+        {isAlive && (
+          <div
+            className="hidden md:flex items-center gap-2 text-xs font-medium text-[#fff9ea]/95 mt-2 pointer-events-none"
+            style={{ textShadow: '0 1px 3px rgba(36, 58, 16, 0.7)' }}
+          >
+            <span>A / D hoặc kéo chuột để di chuyển</span>
+            <span aria-hidden="true">·</span>
+            <span>Space để tăng tốc</span>
+          </div>
+        )}
+
         {/* Right Top Actions */}
         <div className="flex items-center gap-2 z-20 pointer-events-auto">
-          {/* Mobile Leaderboard Toggle */}
           {gameState && gameState.leaderboard.length > 0 && (() => {
             const rankIdx = gameState.leaderboard.findIndex((e) => e.id === playerId);
             return (
               <button
                 onClick={() => setShowLeaderboard((prev) => !prev)}
-                className="sm:hidden flex items-center gap-1.5 px-3 py-1.5 bg-black/60 active:bg-white/20 rounded-full text-white text-xs font-bold border border-white/15 touch-manipulation"
+                className="sm:hidden flex items-center gap-1.5 px-3 py-1.5 bg-[#fff9ea]/95 active:bg-[#fde68a] rounded-xl text-[#3c2415] text-xs font-bold border border-[#8c5830]/25 shadow-md touch-manipulation whitespace-nowrap"
               >
-                <Trophy size={14} className="text-yellow-400" />
-                <span>{rankIdx >= 0 ? `#${rankIdx + 1}` : 'Top'}</span>
+                <Trophy size={14} className="text-[#d97706]" />
+                <span className="tabular-nums">{rankIdx >= 0 ? `#${rankIdx + 1}` : 'Top'}</span>
                 {showLeaderboard ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
             );
           })()}
 
-          {/* Desktop New Tab */}
           <button
             onClick={handleOpenNewTab}
-            className="hidden sm:flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 rounded-full text-white text-sm font-bold transition-colors border border-white/10"
+            className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 bg-[#fff9ea]/95 hover:bg-[#fef3c7] rounded-xl text-[#3c2415] text-xs font-bold transition-colors border border-[#8c5830]/25 shadow-md whitespace-nowrap"
           >
-            <ExternalLink size={16} />
-            <span>New Tab</span>
+            <ExternalLink size={14} />
+            <span>Mở tab mới</span>
           </button>
         </div>
       </div>
 
-      {/* Leaderboard (always visible on desktop, toggleable compact card on mobile) */}
+      {/* Farm Leaderboard */}
       {gameState && gameState.leaderboard.length > 0 && (
         <div
-          className={`fixed z-20 pointer-events-auto bg-black/70 rounded-2xl border border-white/10 transition-all ${
+          className={`fixed z-20 pointer-events-auto bg-[#fff9ea]/92 rounded-2xl border border-[#8c5830]/25 shadow-lg ${
             showLeaderboard ? 'block' : 'hidden sm:block'
-          } w-48 sm:w-64 p-3 sm:p-4`}
+          } w-48 sm:w-60 p-3 sm:p-4`}
           style={{
-            top: 'max(3.75rem, calc(env(safe-area-inset-top) + 3.25rem))',
+            top: 'max(4.2rem, calc(env(safe-area-inset-top) + 3.6rem))',
             right: 'max(0.75rem, env(safe-area-inset-right))',
           }}
         >
-          <div className="flex items-center gap-2 mb-2.5 sm:mb-3 text-white/85 font-semibold text-xs sm:text-sm">
-            <Trophy size={16} className="text-yellow-400" />
-            <h2>LEADERBOARD</h2>
+          <div className="flex items-center gap-2 mb-2.5 text-[#3c2415] font-bold text-xs sm:text-sm border-b border-[#8c5830]/15 pb-2">
+            <Trophy size={15} className="text-[#d97706]" />
+            <h2 style={{ fontFamily: 'var(--font-display)' }} className="text-sm sm:text-base leading-none">
+              Bảng xếp hạng
+            </h2>
           </div>
-          <div className="flex flex-col gap-1.5 sm:gap-2 max-h-48 sm:max-h-72 overflow-y-auto">
+          <div className="flex flex-col gap-1.5 max-h-48 sm:max-h-72 overflow-y-auto">
             {gameState.leaderboard.map((entry, i) => (
-              <div key={entry.id} className="flex justify-between items-center text-xs sm:text-sm">
-                <div className="flex items-center gap-1.5 sm:gap-2 truncate">
-                  <span className="text-white/40 w-4">{i + 1}.</span>
+              <div
+                key={entry.id}
+                className={`flex justify-between items-center text-xs sm:text-sm px-1.5 py-0.5 rounded-lg ${
+                  entry.id === playerId ? 'bg-[#fde68a]/65 font-bold' : ''
+                }`}
+              >
+                <div className="flex items-center gap-1.5 truncate">
+                  <span className="text-[#8c5830]/75 w-4 tabular-nums font-semibold">
+                    {i + 1}.
+                  </span>
                   <span
-                    style={{ color: entry.color }}
-                    className={`font-medium truncate max-w-[100px] sm:max-w-[130px] ${
-                      entry.id === playerId ? 'underline' : ''
-                    }`}
-                  >
+                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#8c5830]/35"
+                    style={{ backgroundColor: entry.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[#3c2415] truncate max-w-[96px] sm:max-w-[125px]">
                     {entry.name}
                   </span>
                 </div>
-                <span className="font-mono text-white/85">{entry.score}</span>
+                <span className="font-semibold text-[#b45309] tabular-nums">{entry.score}</span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Menus */}
+      {/* Welcome / Game Over Modal */}
       <AnimatePresence>
         {(!player || isDead) && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.94 }}
+            initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.94 }}
-            className="absolute inset-0 z-30 flex items-center justify-center p-4 pointer-events-auto bg-black/65"
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 z-30 flex items-center justify-center p-4 pointer-events-auto bg-[#2a4a1c]/35"
           >
-            <div className="bg-zinc-900/95 p-6 sm:p-8 rounded-3xl border border-white/10 shadow-2xl max-w-md w-full flex flex-col items-center gap-5 sm:gap-6">
-              {isDead && (
-                <div className="text-center">
-                  <h2 className="text-3xl sm:text-4xl font-black text-red-500 mb-2">YOU DIED</h2>
-                  <p className="text-white/65 text-sm sm:text-base">
-                    Final Length: {Math.floor(player.score)}
+            <div className="bg-[#fff9ea]/96 p-6 sm:p-8 rounded-3xl border-2 border-[#8c5830]/25 shadow-2xl max-w-md w-full flex flex-col items-center gap-4 sm:gap-5">
+              <ChickenEmblem size={68} />
+
+              {isDead ? (
+                <div className="text-center space-y-1">
+                  <h2
+                    className="text-3xl sm:text-4xl font-extrabold text-[#dc2626] leading-tight"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
+                    Đụng phải đàn khác!
+                  </h2>
+                  <p className="text-[#5c3d24] text-sm sm:text-base font-medium tabular-nums">
+                    Điểm cuối: <strong className="text-[#b45309]">{Math.floor(player.score)}</strong>
+                    {' · '}
+                    Gà con: <strong className="text-[#b45309]">{Math.max(0, Math.floor((player.score - 1) / 3))}</strong>
+                  </p>
+                </div>
+              ) : (
+                <div className="text-center space-y-1.5">
+                  <h2
+                    className="text-3xl sm:text-4xl font-extrabold text-[#3c2415] leading-none"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
+                    Hungry Chicken
+                  </h2>
+                  <p className="text-[#5c3d24] text-xs sm:text-sm">
+                    Kiếm thật nhiều thức ăn để đàn gà của bạn lớn nhất nông trại!
                   </p>
                 </div>
               )}
-              
-              {!isDead && (
-                <div className="text-center space-y-2">
-                  <h2 className="text-2xl sm:text-3xl font-black text-white">JOIN ARENA</h2>
-                  <p className="text-white/65 text-xs sm:text-sm sm:hidden">
-                    Chạm và kéo ngón tay để điều khiển. Nhấn giữ nút BOOST để tăng tốc.
-                  </p>
-                  <p className="text-white/65 text-sm hidden sm:block">
-                    Steer with A/D, Left/Right, or drag anywhere. Space or BOOST to speed up.
-                  </p>
-                </div>
-              )}
-              
-              <button
-                onClick={joinGame}
-                className="w-full py-3.5 sm:py-4 bg-white text-black font-bold text-base sm:text-lg rounded-xl hover:bg-gray-200 transition-colors active:scale-95 touch-manipulation"
+
+              {/* Food guide */}
+              <div className="w-full py-2.5 px-3 rounded-2xl bg-[#f5ebd1]/80 border border-[#8c5830]/15">
+                <FoodLegend />
+              </div>
+
+              {/* Optional chicken name */}
+              <form
+                onSubmit={(e: React.FormEvent) => {
+                  e.preventDefault();
+                  handleJoin();
+                }}
+                className="w-full flex flex-col gap-3"
               >
-                {isDead ? 'RESPAWN' : 'PLAY'}
-              </button>
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  maxLength={16}
+                  placeholder="Tên chú gà của bạn (tuỳ chọn)"
+                  className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#8c5830]/25 text-[#3c2415] placeholder:text-[#8c5830]/55 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-3.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#3c2415] font-extrabold text-lg rounded-xl border-b-4 border-[#b45309] active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-2 touch-manipulation"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {isDead ? <RotateCcw size={20} strokeWidth={2.5} /> : <Play size={20} fill="#3c2415" />}
+                  <span>{isDead ? 'Chơi lại' : 'Chơi ngay'}</span>
+                </button>
+              </form>
+
+              <p className="text-[11px] sm:text-xs text-[#785130] text-center">
+                <span className="sm:hidden">Chạm kéo ngón tay để đi · Giữ BOOST để chạy nhanh</span>
+                <span className="hidden sm:inline">A / D, mũi tên hoặc kéo chuột để đi · Space / BOOST tăng tốc</span>
+              </p>
             </div>
           </motion.div>
         )}

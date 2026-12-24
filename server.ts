@@ -10,16 +10,12 @@ import { createServer } from 'http';
 import { v4 as uuidv4 } from 'uuid';
 import {
   GameState,
-  Player,
-  Orb,
+  FoodKind,
   WORLD_SIZE,
-  BASE_SPEED,
-  BOOST_SPEED,
   TICK_RATE,
   MAX_ORBS,
   INITIAL_LENGTH,
   SEGMENT_SPACING,
-  TURN_SPEED,
 } from './src/shared/types.ts';
 
 const app = express();
@@ -61,14 +57,35 @@ const isValidSegment = (s: any) => !!s && typeof s === 'object' && isFiniteNum(s
 
 const PORT = 3000;
 
-const COLORS = [
-  '#ff7eb3', // vibrant pink
-  '#ffb86c', // vibrant orange
-  '#f1fa8c', // vibrant yellow
-  '#50fa7b', // vibrant green
-  '#8be9fd', // vibrant blue
-  '#bd93f9', // vibrant purple
+const CHICKEN_COLORS = [
+  '#fff8e7', // creamy white hen
+  '#f6b93b', // golden buff
+  '#e58e26', // warm ginger
+  '#f8a5c2', // peach blossom
+  '#78e08f', // mint meadow
+  '#82ccdd', // sky feather
+  '#cf6a87', // rose barn
+  '#d9a066', // toasted cinnamon
 ];
+
+const FOOD_DEFS: Record<FoodKind, { color: string; value: number; weight: number }> = {
+  corn: { color: '#ffca28', value: 1, weight: 44 },
+  seed: { color: '#5c4033', value: 1, weight: 26 },
+  berry: { color: '#ef4444', value: 2, weight: 16 },
+  worm: { color: '#f472b6', value: 3, weight: 11 },
+  golden_egg: { color: '#fbbf24', value: 5, weight: 3 },
+};
+
+const TOTAL_FOOD_WEIGHT = Object.values(FOOD_DEFS).reduce((sum, f) => sum + f.weight, 0);
+
+function pickRandomFoodKind(): FoodKind {
+  let roll = Math.random() * TOTAL_FOOD_WEIGHT;
+  for (const kind of Object.keys(FOOD_DEFS) as FoodKind[]) {
+    roll -= FOOD_DEFS[kind].weight;
+    if (roll <= 0) return kind;
+  }
+  return 'corn';
+}
 
 const state: GameState = {
   players: {},
@@ -76,24 +93,34 @@ const state: GameState = {
   leaderboard: [],
 };
 
-function spawnOrb(x?: number, y?: number, value = 1, color?: string, force = false) {
+function spawnOrb(
+  x?: number,
+  y?: number,
+  value?: number,
+  color?: string,
+  force = false,
+  kind?: FoodKind
+) {
   if (!force && Object.keys(state.orbs).length >= MAX_ORBS) return;
+  const chosenKind = kind ?? pickRandomFoodKind();
+  const def = FOOD_DEFS[chosenKind];
   const id = uuidv4();
   state.orbs[id] = {
     id,
-    x: x ?? (Math.random() - 0.5) * WORLD_SIZE,
-    y: y ?? (Math.random() - 0.5) * WORLD_SIZE,
-    value,
-    color: color ?? COLORS[Math.floor(Math.random() * COLORS.length)],
+    x: x ?? (Math.random() - 0.5) * (WORLD_SIZE - 8),
+    y: y ?? (Math.random() - 0.5) * (WORLD_SIZE - 8),
+    value: value ?? def.value,
+    color: color ?? def.color,
+    kind: chosenKind,
   };
 }
 
-// Initial orbs
-for (let i = 0; i < 150; i++) {
+// Initial farm foods scattered across the meadow
+for (let i = 0; i < 160; i++) {
   spawnOrb();
 }
 
-let snakeCounter = 1;
+let chickenCounter = 1;
 
 io.on('connection', (socket) => {
   console.log('Player connected:', socket.id);
@@ -110,11 +137,15 @@ io.on('connection', (socket) => {
     });
   };
 
-  safeOn('join', () => {
-    const name = `Snake-${snakeCounter++}`;
-    const color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    const startX = (Math.random() - 0.5) * (WORLD_SIZE - 20);
-    const startY = (Math.random() - 0.5) * (WORLD_SIZE - 20);
+  safeOn('join', (rawName?: unknown) => {
+    const cleaned =
+      typeof rawName === 'string'
+        ? rawName.replace(/[<>]/g, '').trim().slice(0, 16)
+        : '';
+    const name = cleaned || `Chicken-${chickenCounter++}`;
+    const color = CHICKEN_COLORS[Math.floor(Math.random() * CHICKEN_COLORS.length)];
+    const startX = (Math.random() - 0.5) * (WORLD_SIZE - 24);
+    const startY = (Math.random() - 0.5) * (WORLD_SIZE - 24);
     const angle = Math.random() * Math.PI * 2;
 
     const segments = [];
@@ -153,9 +184,12 @@ io.on('connection', (socket) => {
       
       if (data.state === 'dead') {
         player.state = 'dead';
-        // Drop orbs
+        // Drop tasty golden corn and occasional strawberries when a flock scatters
         player.segments.forEach((seg, i) => {
-          if (i % 2 === 0) spawnOrb(seg.x, seg.y, 1, player.color, true);
+          if (i % 3 === 0) {
+            const dropKind: FoodKind = i % 9 === 0 ? 'berry' : 'corn';
+            spawnOrb(seg.x, seg.y, FOOD_DEFS[dropKind].value, FOOD_DEFS[dropKind].color, true, dropKind);
+          }
         });
       }
     }
@@ -172,9 +206,10 @@ io.on('connection', (socket) => {
     console.log('Player disconnected:', socket.id);
     const player = state.players[socket.id];
     if (player && player.state === 'alive') {
-      // Drop orbs
       player.segments.forEach((seg, i) => {
-        if (i % 2 === 0) spawnOrb(seg.x, seg.y, 1, player.color, true);
+        if (i % 3 === 0) {
+          spawnOrb(seg.x, seg.y, 1, FOOD_DEFS.corn.color, true, 'corn');
+        }
       });
     }
     delete state.players[socket.id];
@@ -184,13 +219,13 @@ io.on('connection', (socket) => {
 // Game Loop
 setInterval(() => {
   try {
-  // Update players (just for boosting orb drops)
+  // Update players (occasionally drop sunflower seeds while boosting)
   for (const id in state.players) {
     const player = state.players[id];
     if (player.state === 'alive' && player.isBoosting) {
-      if (Math.random() < 0.1 && player.segments.length > 0) {
+      if (Math.random() < 0.08 && player.segments.length > 0) {
         const tail = player.segments[player.segments.length - 1];
-        spawnOrb(tail.x, tail.y, 1, player.color, true);
+        spawnOrb(tail.x, tail.y, 1, FOOD_DEFS.seed.color, true, 'seed');
       }
     }
   }

@@ -64,7 +64,6 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
   }, []);
 
   const handleSteerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Only take primary mouse button or any touch/pen contact.
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (steerPointerIdRef.current !== null) return;
 
@@ -93,7 +92,7 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
     const dist = Math.hypot(dx, dy);
 
     if (dist >= DEAD_ZONE) {
-      // Screen Y points down while the Three.js XY arena Y points up.
+      // Screen Y points down while the Three.js XY meadow Y points up.
       mobileInput.targetAngle = Math.atan2(-dy, dx);
     }
 
@@ -112,7 +111,7 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
-      // Pointer may already be released by browser cancel.
+      // Pointer may already be released on cancel.
     }
     hideJoystick();
   };
@@ -134,7 +133,7 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
-      // Pointer may already be released by browser cancel.
+      // Pointer may already be released on cancel.
     }
     releaseBoost();
   };
@@ -151,7 +150,7 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
         onContextMenu={(e) => e.preventDefault()}
       />
 
-      {/* Dynamic floating virtual joystick anchored where the finger lands */}
+      {/* Dynamic warm-farm floating virtual joystick */}
       <div
         ref={baseRef}
         className="fixed pointer-events-none z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-opacity duration-100"
@@ -159,9 +158,9 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
           width: JOYSTICK_RADIUS * 2,
           height: JOYSTICK_RADIUS * 2,
           opacity: 0,
-          borderColor: `${color}99`,
-          backgroundColor: 'rgba(10, 10, 18, 0.45)',
-          boxShadow: `0 0 24px ${color}40, inset 0 0 16px ${color}20`,
+          borderColor: 'rgba(255, 249, 234, 0.9)',
+          backgroundColor: 'rgba(60, 36, 21, 0.28)',
+          boxShadow: '0 6px 20px rgba(36, 62, 18, 0.28)',
         }}
       >
         <div
@@ -169,38 +168,38 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
           className="absolute top-1/2 left-1/2 w-11 h-11 rounded-full border-2"
           style={{
             transform: 'translate3d(-50%, -50%, 0)',
-            borderColor: '#ffffffcc',
-            backgroundColor: `${color}cc`,
-            boxShadow: `0 0 18px ${color}`,
+            borderColor: '#ffffff',
+            backgroundColor: color,
+            boxShadow: '0 4px 12px rgba(60, 36, 21, 0.35)',
           }}
         />
       </div>
 
-      {/* Subtle idle touch hint (bottom-left) */}
+      {/* Subtle idle touch guide on mobile */}
       {!isSteering && (
         <div
-          className="fixed pointer-events-none z-10 sm:hidden flex flex-col items-center gap-1.5 opacity-60"
+          className="fixed pointer-events-none z-10 sm:hidden flex flex-col items-center gap-1 opacity-80"
           style={{
-            bottom: 'max(1.5rem, env(safe-area-inset-bottom))',
-            left: 'max(1.5rem, env(safe-area-inset-left))',
+            bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
+            left: 'max(1.25rem, env(safe-area-inset-left))',
           }}
         >
-          <div
-            className="w-16 h-16 rounded-full border-2 border-dashed flex items-center justify-center"
-            style={{ borderColor: `${color}88`, backgroundColor: 'rgba(5, 5, 10, 0.35)' }}
-          >
+          <div className="w-16 h-16 rounded-full border-2 border-dashed border-[#fff9ea]/90 bg-[#3c2415]/25 flex items-center justify-center">
             <div
-              className="w-6 h-6 rounded-full"
-              style={{ backgroundColor: `${color}99`, boxShadow: `0 0 10px ${color}80` }}
+              className="w-6 h-6 rounded-full border border-white/90"
+              style={{ backgroundColor: color }}
             />
           </div>
-          <span className="text-[10px] font-mono uppercase tracking-widest text-white/75">
-            Drag
+          <span
+            className="text-[11px] font-semibold tracking-wide text-[#fff9ea]"
+            style={{ textShadow: '0 1px 3px rgba(30, 50, 15, 0.8)' }}
+          >
+            Kéo để đi
           </span>
         </div>
       )}
 
-      {/* Multi-touch Boost thumb button (bottom-right) */}
+      {/* Tactile harvest-amber Boost thumb button */}
       <div
         role="button"
         aria-label="Boost"
@@ -210,29 +209,28 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
         onContextMenu={(e) => e.preventDefault()}
         className={`fixed z-20 pointer-events-auto touch-none select-none flex flex-col items-center justify-center rounded-full border-2 transition-transform duration-100 ${
           isBoosting && canBoost ? 'scale-90' : 'scale-100'
-        } ${canBoost ? 'opacity-100' : 'opacity-40'}`}
+        } ${canBoost ? 'opacity-100' : 'opacity-50'}`}
         style={{
-          width: 78,
-          height: 78,
-          bottom: 'max(1.5rem, env(safe-area-inset-bottom))',
-          right: 'max(1.5rem, env(safe-area-inset-right))',
-          borderColor: isBoosting && canBoost ? '#ffffff' : `${color}cc`,
-          backgroundColor:
-            isBoosting && canBoost ? `${color}dd` : 'rgba(10, 10, 18, 0.65)',
+          width: 82,
+          height: 82,
+          bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
+          right: 'max(1.25rem, env(safe-area-inset-right))',
+          borderColor: isBoosting && canBoost ? '#fff9ea' : '#ffe58f',
+          backgroundColor: isBoosting && canBoost ? '#f97316' : '#facc15',
           boxShadow:
             isBoosting && canBoost
-              ? `0 0 28px ${color}, inset 0 0 12px rgba(255,255,255,0.45)`
-              : `0 0 16px ${color}40`,
+              ? '0 0 0 5px rgba(251, 146, 60, 0.38), 0 0 28px rgba(249, 115, 22, 0.7), 0 4px 0 #c2410c'
+              : '0 0 0 5px rgba(250, 204, 21, 0.32), 0 0 24px rgba(250, 204, 21, 0.55), 0 5px 0 #b45309',
         }}
       >
         <Zap
-          size={26}
-          className={isBoosting && canBoost ? 'text-black' : 'text-white'}
-          fill={isBoosting && canBoost ? '#000000' : 'none'}
+          size={28}
+          className={isBoosting && canBoost ? 'text-white' : 'text-[#3c2415]'}
+          fill={isBoosting && canBoost ? '#ffffff' : '#3c2415'}
         />
         <span
-          className={`text-[10px] font-bold tracking-wider mt-0.5 ${
-            isBoosting && canBoost ? 'text-black' : 'text-white/85'
+          className={`text-[10px] font-extrabold tracking-wider mt-0.5 ${
+            isBoosting && canBoost ? 'text-white' : 'text-[#3c2415]'
           }`}
         >
           BOOST

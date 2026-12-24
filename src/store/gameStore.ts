@@ -12,7 +12,7 @@ interface GameStore {
   gameState: GameState | null;
   playerId: string | null;
   connect: () => void;
-  joinGame: () => void;
+  joinGame: (name?: string) => void;
   sendPlayerState: (data: any) => void;
   sendCollectOrb: (orbId: string) => void;
 }
@@ -66,10 +66,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     set({ socket });
   },
-  joinGame: () => {
+  joinGame: (name?: string) => {
     const { socket } = get();
     if (socket) {
-      socket.emit('join');
+      socket.emit('join', name);
     }
   },
   sendPlayerState: (data) => {

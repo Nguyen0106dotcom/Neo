@@ -23,12 +23,15 @@ export type Player = {
   inputs: { left: boolean; right: boolean; boost: boolean };
 };
 
+export type FoodKind = 'corn' | 'seed' | 'berry' | 'worm' | 'golden_egg';
+
 export type Orb = {
   id: string;
   x: number;
   y: number;
   value: number;
   color: string;
+  kind: FoodKind;
 };
 
 export type LeaderboardEntry = {
