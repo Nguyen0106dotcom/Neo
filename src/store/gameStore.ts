@@ -18,6 +18,20 @@ interface GameStore {
 }
 
 export const globalGameState: { current: GameState | null } = { current: null };
+
+export const mobileInput: {
+  targetAngle: number | null;
+  boost: boolean;
+} = {
+  targetAngle: null,
+  boost: false,
+};
+
+export function resetMobileInput() {
+  mobileInput.targetAngle = null;
+  mobileInput.boost = false;
+}
+
 let lastUiUpdate = 0;
 
 export const useGameStore = create<GameStore>((set, get) => ({

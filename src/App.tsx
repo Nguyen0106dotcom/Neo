@@ -18,11 +18,12 @@ export default function App() {
   }, [connect]);
 
   return (
-    <div className="w-screen h-screen bg-black overflow-hidden relative">
+    <div className="w-screen h-[100dvh] bg-black overflow-hidden relative touch-none select-none">
       <Canvas
         shadows
+        dpr={[1, 2]}
         camera={{ position: [0, 0, 50], fov: 60 }}
-        gl={{ antialias: false }}
+        gl={{ antialias: false, powerPreference: 'high-performance' }}
       >
         <color attach="background" args={['#050505']} />
         <GameScene />

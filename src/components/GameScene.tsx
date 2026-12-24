@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useGameStore, globalGameState } from '../store/gameStore';
+import { useGameStore, globalGameState, mobileInput, resetMobileInput } from '../store/gameStore';
 import { WORLD_SIZE, TURN_SPEED, BOOST_SPEED, BASE_SPEED } from '../shared/types';
 import * as THREE from 'three';
 import { Sphere, Grid } from '@react-three/drei';
@@ -58,9 +58,9 @@ function Snake({ playerId, color, isLocal }: { playerId: string, color: string, 
           curr.x = targetX;
           curr.y = targetY;
         } else {
-          const lerpFactor = 15;
-          curr.x += (targetX - curr.x) * lerpFactor * delta;
-          curr.y += (targetY - curr.y) * lerpFactor * delta;
+          const lerpAlpha = Math.min(1, 15 * Math.min(delta, 0.05));
+          curr.x += (targetX - curr.x) * lerpAlpha;
+          curr.y += (targetY - curr.y) * lerpAlpha;
         }
       }
       
@@ -169,7 +169,7 @@ function Orbs() {
 
 export function GameScene() {
   const { gameState, playerId, sendPlayerState, sendCollectOrb } = useGameStore();
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const inputs = useRef({ left: false, right: false, boost: false });
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const [lightTarget] = useState(() => new THREE.Object3D());
@@ -235,16 +235,31 @@ export function GameScene() {
 
       if (!localPlayerRef.current.active || localPlayerRef.current.segments.length === 0) return;
 
-      // Local movement logic
-      if (inputs.current.left) localPlayerRef.current.currentAngle += TURN_SPEED * delta;
-      if (inputs.current.right) localPlayerRef.current.currentAngle -= TURN_SPEED * delta;
+      const dt = Math.min(delta, 0.05);
+
+      // Local movement logic (keyboard + finger touch steering)
+      if (inputs.current.left || inputs.current.right) {
+        if (inputs.current.left) localPlayerRef.current.currentAngle += TURN_SPEED * dt;
+        if (inputs.current.right) localPlayerRef.current.currentAngle -= TURN_SPEED * dt;
+      } else if (mobileInput.targetAngle !== null) {
+        let diff = mobileInput.targetAngle - localPlayerRef.current.currentAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = TURN_SPEED * dt;
+        if (Math.abs(diff) <= maxTurn) {
+          localPlayerRef.current.currentAngle = mobileInput.targetAngle;
+        } else {
+          localPlayerRef.current.currentAngle += Math.sign(diff) * maxTurn;
+        }
+      }
       
-      localPlayerRef.current.isBoosting = inputs.current.boost && localPlayerRef.current.score > 10;
+      localPlayerRef.current.isBoosting =
+        (inputs.current.boost || mobileInput.boost) && localPlayerRef.current.score > 10;
       const speed = localPlayerRef.current.isBoosting ? BOOST_SPEED : BASE_SPEED;
       
       const head = { ...localPlayerRef.current.segments[0] };
-      head.x += Math.cos(localPlayerRef.current.currentAngle) * speed * delta;
-      head.y += Math.sin(localPlayerRef.current.currentAngle) * speed * delta;
+      head.x += Math.cos(localPlayerRef.current.currentAngle) * speed * dt;
+      head.y += Math.sin(localPlayerRef.current.currentAngle) * speed * dt;
 
       // Boundary check
       const boundary = WORLD_SIZE / 2;
@@ -256,7 +271,7 @@ export function GameScene() {
       localPlayerRef.current.segments.unshift(head);
 
       if (localPlayerRef.current.isBoosting) {
-        localPlayerRef.current.score -= 2 * delta;
+        localPlayerRef.current.score -= 2 * dt;
         if (localPlayerRef.current.score <= 10) {
           localPlayerRef.current.isBoosting = false;
           localPlayerRef.current.score = 10;
@@ -308,6 +323,7 @@ export function GameScene() {
 
       if (collided) {
         localPlayerRef.current.active = false;
+        resetMobileInput();
         sendPlayerState({
           segments: localPlayerRef.current.segments,
           score: localPlayerRef.current.score,
@@ -337,21 +353,29 @@ export function GameScene() {
         localPlayerRef.current.lastSendTime = now;
       }
 
-      const targetZ = Math.min(45, Math.max(20, 20 + localPlayerRef.current.score * 0.2));
+      const baseZ = Math.min(45, Math.max(20, 20 + localPlayerRef.current.score * 0.2));
+      const portraitFactor =
+        size.width < size.height
+          ? Math.min(1.85, (size.height / Math.max(1, size.width)) * 0.8)
+          : 1;
+      const targetZ = Math.min(72, baseZ * portraitFactor);
       
-      // Smooth camera follow predicted head
-      camera.position.x += (head.x - camera.position.x) * 10 * delta;
-      camera.position.y += (head.y - camera.position.y) * 10 * delta;
-      camera.position.z += (targetZ - camera.position.z) * 4 * delta;
+      // Smooth camera follow predicted head (frame-rate independent)
+      const followAlpha = 1 - Math.exp(-10 * dt);
+      const zoomAlpha = 1 - Math.exp(-4 * dt);
+      camera.position.x += (head.x - camera.position.x) * followAlpha;
+      camera.position.y += (head.y - camera.position.y) * followAlpha;
+      camera.position.z += (targetZ - camera.position.z) * zoomAlpha;
       camera.lookAt(camera.position.x, camera.position.y, 0);
 
       // Make the directional light follow the camera to keep shadows crisp
       if (lightRef.current) {
-        lightRef.current.position.set(camera.position.x + 10, camera.position.y - 10, 30);
+        lightRef.current.position.set(camera.position.x + 10, camera.position.y - 10, 40);
         lightTarget.position.set(camera.position.x, camera.position.y, 0);
       }
     } else {
       localPlayerRef.current.active = false;
+      resetMobileInput();
     }
   });
 
@@ -372,7 +396,7 @@ export function GameScene() {
         shadow-camera-top={20}
         shadow-camera-bottom={-20}
         shadow-camera-near={0.1}
-        shadow-camera-far={100}
+        shadow-camera-far={120}
         shadow-bias={-0.001}
       />
       <primitive object={lightTarget} />
