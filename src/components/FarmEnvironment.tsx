@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { useThree, useFrame } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { WORLD_SIZE } from '../shared/types';
@@ -21,6 +21,10 @@ function mulberry32(seed: number) {
   };
 }
 
+/**
+ * Subtle PMREM studio reflection so glossy beaks, eyes, berries, and golden eggs
+ * sparkle without washing out the vivid toy-box meadow colors.
+ */
 export function EnvironmentRig() {
   const { gl, scene } = useThree();
 
@@ -28,6 +32,7 @@ export function EnvironmentRig() {
     const pmrem = new THREE.PMREMGenerator(gl);
     const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.22;
     pmrem.dispose();
 
     return () => {
@@ -54,18 +59,13 @@ export function FarmEnvironment() {
     };
   }, [meadowTexture]);
 
-  // Fence posts & rails along the arena perimeter
   const postRef = useRef<THREE.InstancedMesh>(null);
   const railRef = useRef<THREE.InstancedMesh>(null);
-
-  // Outer farm scenery
   const trunkRef = useRef<THREE.InstancedMesh>(null);
   const foliageRef = useRef<THREE.InstancedMesh>(null);
   const bushRef = useRef<THREE.InstancedMesh>(null);
   const hayRef = useRef<THREE.InstancedMesh>(null);
   const rockRef = useRef<THREE.InstancedMesh>(null);
-  const hillRef = useRef<THREE.InstancedMesh>(null);
-  const cloudGroupRef = useRef<THREE.Group>(null);
   const flowerCenterRef = useRef<THREE.InstancedMesh>(null);
   const flowerPetalRef = useRef<THREE.InstancedMesh>(null);
 
@@ -97,11 +97,11 @@ export function FarmEnvironment() {
     }
 
     const trees: { x: number; y: number; s: number; tint: string }[] = [];
-    const treePalette = ['#3f9142', '#4ca64a', '#5db84f', '#357a3a'];
-    for (let i = 0; i < 68; i++) {
+    const treePalette = ['#38a33a', '#48b846', '#56c74f', '#2f8c34'];
+    for (let i = 0; i < 64; i++) {
       const side = Math.floor(rand() * 4);
-      const along = (rand() - 0.5) * (WORLD_SIZE + 80);
-      const depth = edgeOffset + 5.5 + rand() * 28;
+      const along = (rand() - 0.5) * (WORLD_SIZE + 56);
+      const depth = edgeOffset + 5.5 + rand() * 22;
       let x = 0;
       let y = 0;
       if (side === 0) { x = along; y = depth; }
@@ -111,30 +111,30 @@ export function FarmEnvironment() {
       trees.push({
         x,
         y,
-        s: 1.0 + rand() * 0.75,
+        s: 1.0 + rand() * 0.65,
         tint: treePalette[Math.floor(rand() * treePalette.length)],
       });
     }
 
     const bushes: { x: number; y: number; s: number }[] = [];
-    for (let i = 0; i < 88; i++) {
+    for (let i = 0; i < 82; i++) {
       const side = Math.floor(rand() * 4);
       const along = (rand() - 0.5) * (WORLD_SIZE + 28);
-      const depth = edgeOffset + 2.6 + rand() * 9;
+      const depth = edgeOffset + 2.6 + rand() * 8;
       let x = 0;
       let y = 0;
       if (side === 0) { x = along; y = depth; }
       else if (side === 1) { x = along; y = -depth; }
       else if (side === 2) { x = depth; y = along; }
       else { x = -depth; y = along; }
-      bushes.push({ x, y, s: 0.75 + rand() * 0.65 });
+      bushes.push({ x, y, s: 0.78 + rand() * 0.58 });
     }
 
     const hays: { x: number; y: number; rotZ: number }[] = [];
     for (let i = 0; i < 24; i++) {
       const side = i % 4;
       const along = (rand() - 0.5) * (WORLD_SIZE - 8);
-      const depth = edgeOffset + 3.8 + rand() * 6.5;
+      const depth = edgeOffset + 3.8 + rand() * 5.8;
       let x = 0;
       let y = 0;
       if (side === 0) { x = along; y = depth; }
@@ -144,70 +144,33 @@ export function FarmEnvironment() {
       hays.push({ x, y, rotZ: rand() * Math.PI });
     }
 
-    // Smooth decorative farm rocks around the meadow perimeter (outside fence)
     const rocks: { x: number; y: number; s: number; rotZ: number }[] = [];
     for (let i = 0; i < 28; i++) {
       const side = i % 4;
       const along = (rand() - 0.5) * (WORLD_SIZE + 14);
-      const depth = edgeOffset + 2.2 + rand() * 10;
+      const depth = edgeOffset + 2.2 + rand() * 9;
       let x = 0;
       let y = 0;
       if (side === 0) { x = along; y = depth; }
       else if (side === 1) { x = along; y = -depth; }
       else if (side === 2) { x = depth; y = along; }
       else { x = -depth; y = along; }
-      rocks.push({ x, y, s: 0.8 + rand() * 0.9, rotZ: rand() * Math.PI });
-    }
-
-    // Soft rolling distant hills encircling the horizon so the side view looks rich & layered
-    const hills: { x: number; y: number; sx: number; sy: number; sz: number; tint: string }[] = [];
-    const hillColors = ['#7ac97a', '#8fd48b', '#6ab86c', '#9be09c'];
-    const hillCount = 26;
-    for (let i = 0; i < hillCount; i++) {
-      const ang = (i / hillCount) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-      const r = boundary + 56 + rand() * 24;
-      hills.push({
-        x: Math.cos(ang) * r,
-        y: Math.sin(ang) * r,
-        sx: 24 + rand() * 18,
-        sy: 20 + rand() * 16,
-        sz: 10 + rand() * 9,
-        tint: hillColors[i % hillColors.length],
-      });
-    }
-
-    // Fluffy stylized sky clouds encircling the upper horizon
-    const clouds: { x: number; y: number; z: number; s: number }[] = [];
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const r = boundary + 52 + (i % 2) * 14;
-      clouds.push({
-        x: Math.cos(ang) * r,
-        y: Math.sin(ang) * r,
-        z: 18 + rand() * 9,
-        s: 2.2 + rand() * 1.4,
-      });
+      rocks.push({ x, y, s: 0.8 + rand() * 0.85, rotZ: rand() * Math.PI });
     }
 
     const flowers: { x: number; y: number; s: number; color: string }[] = [];
-    const flowerColors = ['#fffef2', '#ffe066', '#ffb4c8', '#bae6fd'];
-    for (let i = 0; i < 160; i++) {
+    const flowerColors = ['#ffffff', '#ffe45e', '#ffb3c6', '#a8e6ff'];
+    for (let i = 0; i < 150; i++) {
       flowers.push({
         x: (rand() - 0.5) * (WORLD_SIZE - 6),
         y: (rand() - 0.5) * (WORLD_SIZE - 6),
-        s: 0.7 + rand() * 0.55,
+        s: 0.72 + rand() * 0.48,
         color: flowerColors[Math.floor(rand() * flowerColors.length)],
       });
     }
 
-    return { fencePosts, fenceRails, trees, bushes, hays, rocks, hills, clouds, flowers };
+    return { fencePosts, fenceRails, trees, bushes, hays, rocks, flowers };
   }, [boundary]);
-
-  useFrame((_, delta) => {
-    if (cloudGroupRef.current) {
-      cloudGroupRef.current.rotation.z += Math.min(delta, 0.05) * 0.012;
-    }
-  });
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
@@ -298,26 +261,9 @@ export function FarmEnvironment() {
       rockRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    if (hillRef.current) {
-      layout.hills.forEach((hl, i) => {
-        dummy.position.set(hl.x, hl.y, -2.5);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(hl.sx, hl.sy, hl.sz);
-        dummy.updateMatrix();
-        hillRef.current!.setMatrixAt(i, dummy.matrix);
-        color.set(hl.tint);
-        hillRef.current!.setColorAt(i, color);
-      });
-      hillRef.current.count = layout.hills.length;
-      hillRef.current.instanceMatrix.needsUpdate = true;
-      if (hillRef.current.instanceColor) {
-        hillRef.current.instanceColor.needsUpdate = true;
-      }
-    }
-
     if (flowerCenterRef.current && flowerPetalRef.current) {
       layout.flowers.forEach((f, i) => {
-        dummy.position.set(f.x, f.y, 0.06);
+        dummy.position.set(f.x, f.y, 0.05);
         dummy.rotation.set(0, 0, i * 1.2);
         dummy.scale.set(f.s, f.s, 1);
         dummy.updateMatrix();
@@ -325,7 +271,7 @@ export function FarmEnvironment() {
         color.set(f.color);
         flowerPetalRef.current!.setColorAt(i, color);
 
-        dummy.position.set(f.x, f.y, 0.09);
+        dummy.position.set(f.x, f.y, 0.08);
         dummy.scale.set(f.s, f.s, 1);
         dummy.updateMatrix();
         flowerCenterRef.current!.setMatrixAt(i, dummy.matrix);
@@ -342,35 +288,35 @@ export function FarmEnvironment() {
 
   return (
     <group>
-      {/* Extended lush pasture so horizon never cuts off into a void */}
+      {/* Massive vibrant checkered pasture so no horizon edge ever appears */}
       <mesh receiveShadow position={[0, 0, -0.05]}>
-        <planeGeometry args={[WORLD_SIZE + 220, WORLD_SIZE + 220]} />
+        <planeGeometry args={[WORLD_SIZE + 200, WORLD_SIZE + 200]} />
         <meshStandardMaterial
           map={meadowTexture}
-          roughness={0.94}
+          roughness={0.96}
           metalness={0.0}
         />
       </mesh>
 
-      {/* Subtle warm dirt border path directly under the wooden fence */}
+      {/* Warm toy-wood dirt strip beneath the wooden fence */}
       <mesh receiveShadow position={[0, boundary + 1.1, -0.01]}>
         <planeGeometry args={[WORLD_SIZE + 5.2, 3.0]} />
-        <meshStandardMaterial color="#b98a54" roughness={0.98} metalness={0} polygonOffset polygonOffsetFactor={-1} />
+        <meshStandardMaterial color="#c99352" roughness={0.96} metalness={0} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
       <mesh receiveShadow position={[0, -boundary - 1.1, -0.01]}>
         <planeGeometry args={[WORLD_SIZE + 5.2, 3.0]} />
-        <meshStandardMaterial color="#b98a54" roughness={0.98} metalness={0} polygonOffset polygonOffsetFactor={-1} />
+        <meshStandardMaterial color="#c99352" roughness={0.96} metalness={0} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
       <mesh receiveShadow position={[boundary + 1.1, 0, -0.01]}>
         <planeGeometry args={[3.0, WORLD_SIZE + 5.2]} />
-        <meshStandardMaterial color="#b98a54" roughness={0.98} metalness={0} polygonOffset polygonOffsetFactor={-1} />
+        <meshStandardMaterial color="#c99352" roughness={0.96} metalness={0} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
       <mesh receiveShadow position={[-boundary - 1.1, 0, -0.01]}>
         <planeGeometry args={[3.0, WORLD_SIZE + 5.2]} />
-        <meshStandardMaterial color="#b98a54" roughness={0.98} metalness={0} polygonOffset polygonOffsetFactor={-1} />
+        <meshStandardMaterial color="#c99352" roughness={0.96} metalness={0} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
 
-      {/* Rustic wooden perimeter fence posts & rails */}
+      {/* Crisp wooden perimeter fence */}
       <instancedMesh
         ref={postRef}
         args={[undefined, undefined, layout.fencePosts.length]}
@@ -378,10 +324,9 @@ export function FarmEnvironment() {
         receiveShadow
         frustumCulled={false}
       >
-        <cylinderGeometry args={[0.34, 0.38, 2.5, 7]} />
-        <meshStandardMaterial color="#8c5830" roughness={0.88} metalness={0.0} />
+        <cylinderGeometry args={[0.35, 0.39, 2.5, 8]} />
+        <meshStandardMaterial color="#9c5e2c" roughness={0.82} metalness={0.0} />
       </instancedMesh>
-
       <instancedMesh
         ref={railRef}
         args={[undefined, undefined, layout.fenceRails.length]}
@@ -389,19 +334,19 @@ export function FarmEnvironment() {
         receiveShadow
         frustumCulled={false}
       >
-        <boxGeometry args={[1, 0.24, 0.3]} />
-        <meshStandardMaterial color="#a66c3e" roughness={0.86} metalness={0.0} />
+        <boxGeometry args={[1, 0.25, 0.32]} />
+        <meshStandardMaterial color="#bc763c" roughness={0.8} metalness={0.0} />
       </instancedMesh>
 
-      {/* Outer meadow trees */}
+      {/* Lush toy-box trees around the fence */}
       <instancedMesh
         ref={trunkRef}
         args={[undefined, undefined, layout.trees.length]}
         castShadow
         frustumCulled={false}
       >
-        <cylinderGeometry args={[0.55, 0.78, 4.2, 7]} />
-        <meshStandardMaterial color="#6e472b" roughness={0.92} metalness={0.0} />
+        <cylinderGeometry args={[0.55, 0.78, 4.2, 8]} />
+        <meshStandardMaterial color="#7d4f28" roughness={0.88} metalness={0.0} />
       </instancedMesh>
       <instancedMesh
         ref={foliageRef}
@@ -410,11 +355,11 @@ export function FarmEnvironment() {
         receiveShadow
         frustumCulled={false}
       >
-        <dodecahedronGeometry args={[3.2, 1]} />
-        <meshStandardMaterial roughness={0.85} metalness={0.0} />
+        <sphereGeometry args={[3.1, 14, 12]} />
+        <meshStandardMaterial roughness={0.78} metalness={0.0} />
       </instancedMesh>
 
-      {/* Outer meadow bushes */}
+      {/* Rounded bushes */}
       <instancedMesh
         ref={bushRef}
         args={[undefined, undefined, layout.bushes.length]}
@@ -422,11 +367,11 @@ export function FarmEnvironment() {
         receiveShadow
         frustumCulled={false}
       >
-        <dodecahedronGeometry args={[1.45, 0]} />
-        <meshStandardMaterial color="#48983f" roughness={0.88} metalness={0.0} />
+        <sphereGeometry args={[1.4, 12, 10]} />
+        <meshStandardMaterial color="#3ea63c" roughness={0.82} metalness={0.0} />
       </instancedMesh>
 
-      {/* Golden hay bales outside the fence */}
+      {/* Golden hay bales */}
       <instancedMesh
         ref={hayRef}
         args={[undefined, undefined, layout.hays.length]}
@@ -434,11 +379,11 @@ export function FarmEnvironment() {
         receiveShadow
         frustumCulled={false}
       >
-        <cylinderGeometry args={[1.2, 1.2, 2.6, 10]} />
-        <meshStandardMaterial color="#e6b84c" roughness={0.92} metalness={0.0} />
+        <cylinderGeometry args={[1.2, 1.2, 2.6, 12]} />
+        <meshStandardMaterial color="#f5c43d" roughness={0.86} metalness={0.0} />
       </instancedMesh>
 
-      {/* Smooth rounded farm stones outside the fence */}
+      {/* Smooth meadow stones */}
       <instancedMesh
         ref={rockRef}
         args={[undefined, undefined, layout.rocks.length]}
@@ -447,47 +392,17 @@ export function FarmEnvironment() {
         frustumCulled={false}
       >
         <dodecahedronGeometry args={[1.05, 1]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.9} metalness={0.02} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.86} metalness={0.02} />
       </instancedMesh>
 
-      {/* Soft rolling green hills ringing the distant horizon */}
-      <instancedMesh
-        ref={hillRef}
-        args={[undefined, undefined, layout.hills.length]}
-        frustumCulled={false}
-      >
-        <sphereGeometry args={[1, 16, 12]} />
-        <meshStandardMaterial roughness={0.95} metalness={0.0} />
-      </instancedMesh>
-
-      {/* Fluffy drifting sky clouds visible along the upper horizon */}
-      <group ref={cloudGroupRef}>
-        {layout.clouds.map((c, idx) => (
-          <group key={idx} position={[c.x, c.y, c.z]} scale={c.s}>
-            <mesh position={[0, 0, 0]}>
-              <sphereGeometry args={[2.2, 10, 8]} />
-              <meshBasicMaterial color="#ffffff" fog={false} transparent opacity={0.92} />
-            </mesh>
-            <mesh position={[-1.8, 0.3, -0.35]}>
-              <sphereGeometry args={[1.6, 10, 8]} />
-              <meshBasicMaterial color="#ffffff" fog={false} transparent opacity={0.9} />
-            </mesh>
-            <mesh position={[1.9, -0.2, -0.4]}>
-              <sphereGeometry args={[1.7, 10, 8]} />
-              <meshBasicMaterial color="#ffffff" fog={false} transparent opacity={0.9} />
-            </mesh>
-          </group>
-        ))}
-      </group>
-
-      {/* Tiny meadow wildflowers inside the arena */}
+      {/* Cheerful tiny meadow daisies */}
       <instancedMesh
         ref={flowerPetalRef}
         args={[undefined, undefined, layout.flowers.length]}
         frustumCulled={false}
       >
-        <circleGeometry args={[0.32, 6]} />
-        <meshStandardMaterial roughness={0.9} metalness={0.0} />
+        <circleGeometry args={[0.3, 6]} />
+        <meshStandardMaterial roughness={0.88} metalness={0.0} />
       </instancedMesh>
       <instancedMesh
         ref={flowerCenterRef}
@@ -495,7 +410,7 @@ export function FarmEnvironment() {
         frustumCulled={false}
       >
         <circleGeometry args={[0.12, 6]} />
-        <meshStandardMaterial color="#f59e0b" roughness={0.8} metalness={0.0} />
+        <meshStandardMaterial color="#ffbe0b" roughness={0.75} metalness={0.0} />
       </instancedMesh>
     </group>
   );

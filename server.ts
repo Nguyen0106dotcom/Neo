@@ -57,15 +57,15 @@ const isValidSegment = (s: any) => !!s && typeof s === 'object' && isFiniteNum(s
 
 const PORT = 3000;
 
-const CHICKEN_COLORS = [
-  '#fff8e7', // creamy white hen
-  '#f6b93b', // golden buff
-  '#e58e26', // warm ginger
-  '#f8a5c2', // peach blossom
-  '#78e08f', // mint meadow
-  '#82ccdd', // sky feather
-  '#cf6a87', // rose barn
-  '#d9a066', // toasted cinnamon
+const SCARF_COLORS = [
+  '#e63946', // classic red checkered scarf
+  '#2563eb', // cobalt blue
+  '#8b5cf6', // royal purple
+  '#10b981', // emerald green
+  '#f97316', // bright tangerine
+  '#ec4899', // berry pink
+  '#06b6d4', // vivid teal
+  '#d97706', // harvest amber
 ];
 
 const FOOD_DEFS: Record<FoodKind, { color: string; value: number; weight: number }> = {
@@ -121,6 +121,7 @@ for (let i = 0; i < 160; i++) {
 }
 
 let chickenCounter = 1;
+let scarfCounter = 0;
 
 io.on('connection', (socket) => {
   console.log('Player connected:', socket.id);
@@ -143,7 +144,7 @@ io.on('connection', (socket) => {
         ? rawName.replace(/[<>]/g, '').trim().slice(0, 16)
         : '';
     const name = cleaned || `Chicken-${chickenCounter++}`;
-    const color = CHICKEN_COLORS[Math.floor(Math.random() * CHICKEN_COLORS.length)];
+    const color = SCARF_COLORS[scarfCounter++ % SCARF_COLORS.length];
     const startX = (Math.random() - 0.5) * (WORLD_SIZE - 24);
     const startY = (Math.random() - 0.5) * (WORLD_SIZE - 24);
     const angle = Math.random() * Math.PI * 2;

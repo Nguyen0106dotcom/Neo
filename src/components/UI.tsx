@@ -3,34 +3,46 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ExternalLink, Trophy, ChevronDown, ChevronUp, Play, RotateCcw } from 'lucide-react';
+import { ExternalLink, Trophy, ChevronDown, ChevronUp, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { TouchControls } from './TouchControls';
+import { farmAudio } from '../game/audio';
 
 function ChickenEmblem({ size = 56 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <defs>
+        <pattern id="emblemScarf" width="8" height="8" patternUnits="userSpaceOnUse">
+          <rect width="8" height="8" fill="#ffffff" />
+          <rect width="4" height="4" fill="#e63946" />
+          <rect x="4" y="4" width="4" height="4" fill="#e63946" />
+        </pattern>
+      </defs>
       {/* Red 3-lobe comb */}
       <circle cx="26" cy="14" r="6" fill="#e63946" />
       <circle cx="34" cy="12" r="7" fill="#e63946" />
       <circle cx="41" cy="16" r="5.5" fill="#e63946" />
       {/* Tail feather */}
-      <ellipse cx="14" cy="34" rx="7" ry="11" transform="rotate(-24 14 34)" fill="#f6e7c1" stroke="#8c5830" strokeWidth="2.2" />
-      {/* Plump body */}
-      <ellipse cx="32" cy="36" rx="18" ry="17" fill="#fff8e7" stroke="#8c5830" strokeWidth="2.4" />
-      {/* Golden wing */}
-      <ellipse cx="26" cy="39" rx="8" ry="5.5" transform="rotate(-12 26 39)" fill="#f6b93b" stroke="#b45309" strokeWidth="2" />
+      <ellipse cx="14" cy="34" rx="7" ry="11" transform="rotate(-24 14 34)" fill="#f5bd27" stroke="#8c5830" strokeWidth="2.2" />
+      {/* Plump #FFD23F toy-box body */}
+      <ellipse cx="32" cy="36" rx="18" ry="17" fill="#FFD23F" stroke="#8c5830" strokeWidth="2.4" />
+      {/* Checkered red-and-white scarf */}
+      <path d="M16 42 Q32 49 48 42 L47 48 Q32 54 17 48 Z" fill="url(#emblemScarf)" stroke="#8c5830" strokeWidth="1.6" />
+      <rect x="13" y="44" width="9" height="12" rx="2" transform="rotate(14 13 44)" fill="url(#emblemScarf)" stroke="#8c5830" strokeWidth="1.5" />
+      {/* Articulated wing */}
+      <ellipse cx="26" cy="37" rx="8" ry="5.5" transform="rotate(-12 26 37)" fill="#f5bd27" stroke="#b45309" strokeWidth="1.8" />
       {/* Beak */}
-      <path d="M48 29 L59 33.5 L48 38 Z" fill="#ff9f1c" stroke="#b45309" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M48 29 L59 33.5 L48 38 Z" fill="#FF8C1A" stroke="#b45309" strokeWidth="2" strokeLinejoin="round" />
       {/* Red wattle */}
       <ellipse cx="48" cy="40.5" rx="3.2" ry="4.4" fill="#d62828" />
-      {/* Eye + catchlight */}
-      <circle cx="41" cy="29" r="3.2" fill="#231914" />
-      <circle cx="42.2" cy="27.8" r="1.2" fill="#ffffff" />
+      {/* Big glossy eye + dual catchlights */}
+      <circle cx="40.5" cy="29" r="3.8" fill="#18181b" />
+      <circle cx="42" cy="27.6" r="1.4" fill="#ffffff" />
+      <circle cx="39.4" cy="30.2" r="0.7" fill="#ffffff" />
       {/* Rosy cheek */}
-      <ellipse cx="40" cy="36" rx="3.2" ry="2" fill="#ff8fa3" opacity="0.75" />
+      <ellipse cx="40" cy="36" rx="3.4" ry="2" fill="#FF8FAB" opacity="0.85" />
     </svg>
   );
 }
@@ -80,6 +92,30 @@ export function UI() {
   const { gameState, playerId, joinGame } = useGameStore();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [playerName, setPlayerName] = useState('');
+  const [muted, setMuted] = useState(() => farmAudio.isMuted());
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      farmAudio.pauseForHidden(document.hidden);
+    };
+    const handleFirstGesture = () => {
+      if (!farmAudio.isMuted()) {
+        farmAudio.unlockAndStart();
+      }
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { passive: true });
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+  }, []);
 
   const player = playerId && gameState ? gameState.players[playerId] : null;
   const isAlive = player?.state === 'alive';
@@ -87,7 +123,13 @@ export function UI() {
   const chickCount = isAlive && player ? Math.max(0, Math.floor((player.score - 1) / 3)) : 0;
 
   const handleJoin = () => {
+    farmAudio.playStart();
     joinGame(playerName.trim() || undefined);
+  };
+
+  const handleToggleAudio = () => {
+    const nextMuted = farmAudio.toggleMute();
+    setMuted(nextMuted);
   };
 
   const handleOpenNewTab = () => {
@@ -151,12 +193,21 @@ export function UI() {
 
         {/* Right Top Actions */}
         <div className="flex items-center gap-2 z-20 pointer-events-auto">
+          <button
+            onClick={handleToggleAudio}
+            aria-label={muted ? 'Bật nhạc và âm thanh' : 'Tắt nhạc và âm thanh'}
+            title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            className="flex items-center justify-center w-9 h-9 bg-[#fff9ea]/95 hover:bg-[#fef3c7] active:bg-[#fde68a] rounded-xl text-[#3c2415] border border-[#8c5830]/25 shadow-md touch-manipulation transition-colors"
+          >
+            {muted ? <VolumeX size={16} className="text-[#9ca3af]" /> : <Volume2 size={16} className="text-[#d97706]" />}
+          </button>
+
           {gameState && gameState.leaderboard.length > 0 && (() => {
             const rankIdx = gameState.leaderboard.findIndex((e) => e.id === playerId);
             return (
               <button
                 onClick={() => setShowLeaderboard((prev) => !prev)}
-                className="sm:hidden flex items-center gap-1.5 px-3 py-1.5 bg-[#fff9ea]/95 active:bg-[#fde68a] rounded-xl text-[#3c2415] text-xs font-bold border border-[#8c5830]/25 shadow-md touch-manipulation whitespace-nowrap"
+                className="sm:hidden flex items-center gap-1.5 px-3 py-1.5 h-9 bg-[#fff9ea]/95 active:bg-[#fde68a] rounded-xl text-[#3c2415] text-xs font-bold border border-[#8c5830]/25 shadow-md touch-manipulation whitespace-nowrap"
               >
                 <Trophy size={14} className="text-[#d97706]" />
                 <span className="tabular-nums">{rankIdx >= 0 ? `#${rankIdx + 1}` : 'Top'}</span>
@@ -167,7 +218,7 @@ export function UI() {
 
           <button
             onClick={handleOpenNewTab}
-            className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 bg-[#fff9ea]/95 hover:bg-[#fef3c7] rounded-xl text-[#3c2415] text-xs font-bold transition-colors border border-[#8c5830]/25 shadow-md whitespace-nowrap"
+            className="hidden sm:flex items-center gap-1.5 px-3.5 h-9 bg-[#fff9ea]/95 hover:bg-[#fef3c7] rounded-xl text-[#3c2415] text-xs font-bold transition-colors border border-[#8c5830]/25 shadow-md whitespace-nowrap"
           >
             <ExternalLink size={14} />
             <span>Mở tab mới</span>

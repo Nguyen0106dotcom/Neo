@@ -1,7 +1,7 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
-*/
+ */
 
 import { useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
@@ -18,20 +18,23 @@ export default function App() {
   }, [connect]);
 
   return (
-    <div className="w-screen h-[100dvh] bg-[#a8dfee] overflow-hidden relative touch-none select-none">
+    <div className="w-screen h-[100dvh] bg-[#8CCB4F] overflow-hidden relative touch-none select-none">
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [0, -18, 9.5], fov: 46, up: [0, 0, 1], near: 0.5, far: 260 }}
+        camera={{ position: [0, -12.8, 20.1], fov: 44, up: [0, 0, 1], near: 0.5, far: 180 }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
+          toneMapping: THREE.NoToneMapping,
+        }}
+        onCreated={({ gl }) => {
+          gl.outputColorSpace = THREE.SRGBColorSpace;
+          gl.shadowMap.enabled = true;
+          gl.shadowMap.type = THREE.PCFSoftShadowMap;
         }}
       >
-        <color attach="background" args={['#b8e8fa']} />
-        <fog attach="fog" args={['#cdeefa', 42, 145]} />
+        <color attach="background" args={['#8CCB4F']} />
         <GameScene />
       </Canvas>
       <UI />
