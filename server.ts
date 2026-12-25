@@ -48,7 +48,7 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 256 * 1024,
 });
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const { world, movement, flock, food, onboarding, bots, scarfColors, boost } = GAME_CONFIG;
 const FENCE_BOUNDARY = world.size / 2 - world.fenceCollisionInset;
 
@@ -84,6 +84,8 @@ const state: GameState = {
   serverTime: Date.now(),
 };
 
+const HARD_MAX_ORBS = food.maxOrbs + 80;
+
 function spawnOrb(
   x?: number,
   y?: number,
@@ -92,7 +94,11 @@ function spawnOrb(
   force = false,
   kind?: FoodKind
 ) {
-  if (!force && Object.keys(state.orbs).length >= food.maxOrbs) return;
+  const orbIds = Object.keys(state.orbs);
+  if (!force && orbIds.length >= food.maxOrbs) return;
+  if (force && orbIds.length >= HARD_MAX_ORBS) {
+    delete state.orbs[orbIds[0]];
+  }
   const chosenKind = kind ?? pickRandomFoodKind();
   const def = FOOD_DEFS[chosenKind];
   const halfSafe = world.size / 2 - 4;
@@ -604,7 +610,9 @@ setInterval(() => {
         isBot: !!p.isBot,
       }));
 
-    io.emit('state', state);
+    if (io.engine.clientsCount > 0) {
+      io.emit('state', state);
+    }
   } catch (err) {
     console.error('Game loop tick failed:', err);
   }
