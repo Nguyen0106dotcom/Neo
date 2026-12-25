@@ -5,8 +5,9 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useGameStore, globalGameState, mobileInput, resetMobileInput } from '../store/gameStore';
-import { WORLD_SIZE, TURN_SPEED, BOOST_SPEED, BASE_SPEED } from '../shared/types';
+import { useGameStore, globalGameState, mobileInput, resetMobileInput, tutorialSignals } from '../store/gameStore';
+import { GAME_CONFIG, getChickCount, canFlockBoost } from '../shared/config';
+import { WORLD_SIZE, TURN_SPEED, BOOST_SPEED, BASE_SPEED, type DeathReason } from '../shared/types';
 import * as THREE from 'three';
 import { EnvironmentRig, FarmEnvironment } from './FarmEnvironment';
 import { createContactShadowTexture, createScarfTexture } from '../game/farmTextures';
@@ -21,8 +22,8 @@ import {
 import { farmAudio } from '../game/audio';
 
 const localCollectedOrbs = new Set<string>();
-const CHICK_SPACING = 1.12;
-const MAX_CHICKS_PER_FLOCK = 350;
+const CHICK_SPACING = GAME_CONFIG.flock.chickVisualSpacing;
+const MAX_CHICKS_PER_FLOCK = GAME_CONFIG.flock.maxRenderedChicks;
 const MAX_FOOD_PER_TYPE = 500;
 const MAX_POPUPS = 16;
 const MAX_DUST_PUFFS = 28;
@@ -117,6 +118,8 @@ function ChickenFlock({
   const rightLegRef = useRef<THREE.Group>(null);
   const scarfTailARef = useRef<THREE.Mesh>(null);
   const scarfTailBRef = useRef<THREE.Mesh>(null);
+  const shieldBubbleRef = useRef<THREE.Mesh>(null);
+  const shieldRingRef = useRef<THREE.Mesh>(null);
 
   const chickBodyRef = useRef<THREE.InstancedMesh>(null);
   const chickBeakRef = useRef<THREE.InstancedMesh>(null);
@@ -267,9 +270,36 @@ function ChickenFlock({
       scarfTailBRef.current.rotation.z = -0.22 - wave * 0.1;
     }
 
+    // 5-second spawn invulnerability shield visual (soft pulse + faster blink in final 1.5s)
+    const invulnRemainingMs = (player.invulnerableUntil || 0) - gs.serverTime;
+    const isShielded = invulnRemainingMs > 0;
+    if (shieldBubbleRef.current) {
+      shieldBubbleRef.current.visible = isShielded;
+      if (isShielded) {
+        const isWarning = invulnRemainingMs < GAME_CONFIG.onboarding.invulnerableWarnMs;
+        const pulseSpeed = isWarning ? 20 : 6;
+        const pulse = Math.sin(t * pulseSpeed) * 0.5 + 0.5;
+        const s = 1.0 + Math.sin(t * 5) * 0.05;
+        shieldBubbleRef.current.scale.set(s, s, s);
+        const mat = shieldBubbleRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = isWarning ? 0.14 + pulse * 0.34 : 0.22 + pulse * 0.14;
+      }
+    }
+    if (shieldRingRef.current) {
+      shieldRingRef.current.visible = isShielded;
+      if (isShielded) {
+        const isWarning = invulnRemainingMs < GAME_CONFIG.onboarding.invulnerableWarnMs;
+        const pulse = Math.sin(t * (isWarning ? 20 : 6)) * 0.5 + 0.5;
+        const rs = 1.0 + Math.sin(t * 4.5) * 0.08;
+        shieldRingRef.current.scale.set(rs, rs, 1);
+        const mat = shieldRingRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = isWarning ? 0.28 + pulse * 0.55 : 0.45 + pulse * 0.28;
+      }
+    }
+
     // Arc-length spaced detailed Baby Chicks (pastel yellow + interleaved pastel pink!)
     let chickCount = 0;
-    const maxChicks = Math.min(MAX_CHICKS_PER_FLOCK, Math.max(0, Math.floor((player.score - 1) / 3)));
+    const maxChicks = Math.min(MAX_CHICKS_PER_FLOCK, getChickCount(player.score));
     let nextTargetDist = 1.48;
     let accDist = 0;
     let prevX = headPos.x;
@@ -433,6 +463,16 @@ function ChickenFlock({
         <mesh position={[0, 0, 0.03]} renderOrder={1}>
           <planeGeometry args={[2.7, 2.3]} />
           <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.78} />
+        </mesh>
+
+        {/* 5-second spawn protection ring & golden bubble */}
+        <mesh ref={shieldRingRef} position={[0, 0, 0.06]} visible={false} renderOrder={2}>
+          <ringGeometry args={[1.38, 1.66, 32]} />
+          <meshBasicMaterial color="#fef08a" transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh ref={shieldBubbleRef} position={[0.08, 0, 1.08]} visible={false} renderOrder={6}>
+          <sphereGeometry args={[1.55, 22, 16]} />
+          <meshBasicMaterial color="#fef9c3" transparent opacity={0.28} depthWrite={false} />
         </mesh>
 
         {/* Articulated orange legs & 3-toed feet */}
@@ -934,7 +974,7 @@ function FarmFoods({ shadowTex, geos }: { shadowTex: THREE.CanvasTexture; geos: 
 }
 
 export function GameScene() {
-  const { gameState, playerId, sendPlayerState, sendCollectOrb } = useGameStore();
+  const { gameState, playerId, sendPlayerState, sendCollectOrb, sendDropChickFood } = useGameStore();
   const { camera, size } = useThree();
   const inputs = useRef({ left: false, right: false, boost: false });
   const lightRef = useRef<THREE.DirectionalLight>(null);
@@ -1150,6 +1190,11 @@ export function GameScene() {
 
       if (!localPlayerRef.current.active || localPlayerRef.current.segments.length === 0) return;
 
+      const isSteeringNow = inputs.current.left || inputs.current.right || mobileInput.targetAngle !== null;
+      if (isSteeringNow) {
+        tutorialSignals.steerSeconds += dt;
+      }
+
       if (inputs.current.left || inputs.current.right) {
         if (inputs.current.left) localPlayerRef.current.currentAngle += TURN_SPEED * dt;
         if (inputs.current.right) localPlayerRef.current.currentAngle -= TURN_SPEED * dt;
@@ -1165,8 +1210,8 @@ export function GameScene() {
         }
       }
 
-      localPlayerRef.current.isBoosting =
-        (inputs.current.boost || mobileInput.boost) && localPlayerRef.current.score > 10;
+      const wantsBoost = inputs.current.boost || mobileInput.boost;
+      localPlayerRef.current.isBoosting = wantsBoost && canFlockBoost(localPlayerRef.current.score);
       const speed = localPlayerRef.current.isBoosting ? BOOST_SPEED : BASE_SPEED;
 
       const head = { ...localPlayerRef.current.segments[0] };
@@ -1174,31 +1219,61 @@ export function GameScene() {
       head.y += Math.sin(localPlayerRef.current.currentAngle) * speed * dt;
 
       if (localPlayerRef.current.isBoosting) {
+        tutorialSignals.boostSeconds += dt;
         farmAudio.playBoostFlutter();
         dustCooldown.current -= dt;
         if (dustCooldown.current <= 0) {
           spawnDust(head.x, head.y, localPlayerRef.current.currentAngle);
-          dustCooldown.current = 0.055;
+          dustCooldown.current = GAME_CONFIG.boost.dustIntervalSec;
         }
       }
 
-      const boundary = WORLD_SIZE / 2 - 1.2;
-      if (head.x < -boundary) head.x = -boundary;
-      if (head.x > boundary) head.x = boundary;
-      if (head.y < -boundary) head.y = -boundary;
-      if (head.y > boundary) head.y = boundary;
+      const isShielded = (serverPlayer.invulnerableUntil || 0) > gs.serverTime;
+      const boundary = WORLD_SIZE / 2 - GAME_CONFIG.world.fenceCollisionInset;
+      let deathReason: DeathReason | null = null;
+
+      if (Math.abs(head.x) >= boundary || Math.abs(head.y) >= boundary) {
+        if (!isShielded && GAME_CONFIG.flock.fenceKillsPlayer) {
+          head.x = Math.max(-boundary, Math.min(boundary, head.x));
+          head.y = Math.max(-boundary, Math.min(boundary, head.y));
+          deathReason = 'fence';
+        } else {
+          // Gentle slide/bounce during the 5-second spawn shield
+          head.x = Math.max(-boundary + 0.1, Math.min(boundary - 0.1, head.x));
+          head.y = Math.max(-boundary + 0.1, Math.min(boundary - 0.1, head.y));
+          const toCenter = Math.atan2(-head.y, -head.x);
+          let cDiff = toCenter - localPlayerRef.current.currentAngle;
+          while (cDiff > Math.PI) cDiff -= Math.PI * 2;
+          while (cDiff < -Math.PI) cDiff += Math.PI * 2;
+          localPlayerRef.current.currentAngle += cDiff * Math.min(1, 6 * dt);
+        }
+      }
 
       localPlayerRef.current.segments.unshift(head);
 
-      if (localPlayerRef.current.isBoosting) {
-        localPlayerRef.current.score -= 2 * dt;
-        if (localPlayerRef.current.score <= 10) {
+      // Boosting gradually spends baby chicks, dropping real food right behind the tail!
+      if (localPlayerRef.current.isBoosting && !deathReason) {
+        const prevChicks = getChickCount(localPlayerRef.current.score);
+        localPlayerRef.current.score -= GAME_CONFIG.boost.drainScorePerSec * dt;
+        const newChicks = getChickCount(localPlayerRef.current.score);
+
+        if (newChicks < prevChicks) {
+          const tail = localPlayerRef.current.segments[localPlayerRef.current.segments.length - 1] ?? head;
+          const backX = tail.x - Math.cos(localPlayerRef.current.currentAngle) * GAME_CONFIG.flock.dropBehindTailOffset;
+          const backY = tail.y - Math.sin(localPlayerRef.current.currentAngle) * GAME_CONFIG.flock.dropBehindTailOffset;
+          sendDropChickFood(backX, backY);
+        }
+
+        if (!canFlockBoost(localPlayerRef.current.score)) {
           localPlayerRef.current.isBoosting = false;
-          localPlayerRef.current.score = 10;
+          localPlayerRef.current.score = Math.max(
+            GAME_CONFIG.flock.minScoreFloor,
+            GAME_CONFIG.flock.minScoreFloor + GAME_CONFIG.flock.scorePerChick - 1
+          );
         }
       }
 
-      const targetLength = Math.floor(localPlayerRef.current.score);
+      const targetLength = Math.max(1, Math.floor(localPlayerRef.current.score));
       while (localPlayerRef.current.segments.length > targetLength) {
         localPlayerRef.current.segments.pop();
       }
@@ -1208,9 +1283,13 @@ export function GameScene() {
         const orb = gs.orbs[orbId];
         const dx = head.x - orb.x;
         const dy = head.y - orb.y;
-        const pickupSq = orb.kind === 'golden_egg' ? 5.4 : 4.3;
+        const pickupSq =
+          orb.kind === 'golden_egg'
+            ? GAME_CONFIG.food.goldenEggPickupRadiusSq
+            : GAME_CONFIG.food.pickupRadiusSq;
         if (dx * dx + dy * dy < pickupSq) {
           localPlayerRef.current.score += orb.value;
+          tutorialSignals.eatenCount += 1;
           peckTriggerRef.current = 1;
           spawnPopup(orb.x, orb.y, orb.value);
           farmAudio.playEat(orb.value);
@@ -1226,23 +1305,26 @@ export function GameScene() {
         }
       }
 
-      let collided = false;
-      for (const otherId in gs.players) {
-        if (otherId === playerId) continue;
-        const other = gs.players[otherId];
-        if (other.state !== 'alive') continue;
-        for (const seg of other.segments) {
-          const dx = head.x - seg.x;
-          const dy = head.y - seg.y;
-          if (dx * dx + dy * dy < 2.25) {
-            collided = true;
-            break;
+      // Check collision against other flocks (ignored when either flock is spawn-shielded)
+      if (!deathReason && !isShielded) {
+        for (const otherId in gs.players) {
+          if (otherId === playerId) continue;
+          const other = gs.players[otherId];
+          if (other.state !== 'alive') continue;
+          if ((other.invulnerableUntil || 0) > gs.serverTime) continue;
+          for (const seg of other.segments) {
+            const dx = head.x - seg.x;
+            const dy = head.y - seg.y;
+            if (dx * dx + dy * dy < GAME_CONFIG.flock.collisionDistanceSq) {
+              deathReason = 'flock';
+              break;
+            }
           }
+          if (deathReason) break;
         }
-        if (collided) break;
       }
 
-      if (collided) {
+      if (deathReason) {
         localPlayerRef.current.active = false;
         resetMobileInput();
         farmAudio.playGameOver();
@@ -1250,8 +1332,9 @@ export function GameScene() {
           segments: localPlayerRef.current.segments,
           score: localPlayerRef.current.score,
           currentAngle: localPlayerRef.current.currentAngle,
-          isBoosting: localPlayerRef.current.isBoosting,
+          isBoosting: false,
           state: 'dead',
+          deathReason,
         });
         return;
       }
@@ -1262,7 +1345,7 @@ export function GameScene() {
       gs.players[playerId].isBoosting = localPlayerRef.current.isBoosting;
 
       const now = Date.now();
-      if (now - localPlayerRef.current.lastSendTime > 50) {
+      if (now - localPlayerRef.current.lastSendTime > GAME_CONFIG.movement.stateSyncIntervalMs) {
         sendPlayerState({
           segments: localPlayerRef.current.segments,
           score: localPlayerRef.current.score,

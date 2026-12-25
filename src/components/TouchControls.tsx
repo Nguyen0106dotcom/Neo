@@ -233,7 +233,7 @@ export function TouchControls({ color, canBoost }: TouchControlsProps) {
             isBoosting && canBoost ? 'text-white' : 'text-[#3c2415]'
           }`}
         >
-          BOOST
+          {canBoost ? 'BOOST' : 'HẾT GÀ'}
         </span>
       </div>
     </>

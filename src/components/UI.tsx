@@ -4,11 +4,13 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useGameStore } from '../store/gameStore';
+import { useGameStore, tutorialSignals, resetTutorialSignals } from '../store/gameStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ExternalLink, Trophy, ChevronDown, ChevronUp, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { ExternalLink, Trophy, ChevronDown, ChevronUp, RotateCcw, Volume2, VolumeX, Home, Shield } from 'lucide-react';
 import { TouchControls } from './TouchControls';
+import { MainMenu } from './MainMenu';
 import { farmAudio } from '../game/audio';
+import { GAME_CONFIG, getChickCount, canFlockBoost } from '../shared/config';
 
 function ChickenEmblem({ size = 56 }: { size?: number }) {
   return (
@@ -88,11 +90,46 @@ function FoodLegend() {
   );
 }
 
+const TUTORIAL_STEPS = [
+  {
+    title: 'Bước 1/3 · Di chuyển',
+    desc: 'Kéo ngón tay trên màn hình (hoặc phím A / D) để dẫn đàn gà.',
+  },
+  {
+    title: 'Bước 2/3 · Ăn mồi',
+    desc: 'Ăn ngô, dâu, sâu và trứng vàng quanh đây để nở thêm gà con.',
+  },
+  {
+    title: 'Bước 3/3 · Tăng tốc & Né',
+    desc: 'Giữ nút BOOST để chạy nhanh (tốn gà con). Tránh đụng đàn khác và hàng rào!',
+  },
+];
+
+function isTutorialCompleted(): boolean {
+  try {
+    return localStorage.getItem(GAME_CONFIG.onboarding.tutorialStorageKey) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markTutorialCompleted() {
+  try {
+    localStorage.setItem(GAME_CONFIG.onboarding.tutorialStorageKey, '1');
+  } catch {
+    // Ignore storage errors in restricted browsing contexts.
+  }
+}
+
 export function UI() {
   const { gameState, playerId, joinGame } = useGameStore();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [playerName, setPlayerName] = useState('');
+  const [showMenu, setShowMenu] = useState(true);
   const [muted, setMuted] = useState(() => farmAudio.isMuted());
+  const [tutorialStep, setTutorialStep] = useState<number | null>(() =>
+    isTutorialCompleted() ? null : 0
+  );
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -120,9 +157,47 @@ export function UI() {
   const player = playerId && gameState ? gameState.players[playerId] : null;
   const isAlive = player?.state === 'alive';
   const isDead = player?.state === 'dead';
-  const chickCount = isAlive && player ? Math.max(0, Math.floor((player.score - 1) / 3)) : 0;
+  const chickCount = isAlive && player ? getChickCount(player.score) : 0;
+  const canBoost = isAlive && player ? canFlockBoost(player.score) : false;
+  const shieldRemainingSec =
+    isAlive && player && gameState
+      ? Math.max(0, Math.ceil(((player.invulnerableUntil || 0) - gameState.serverTime) / 1000))
+      : 0;
+
+  // Poll lightweight tutorialSignals only while the player is alive in their first match
+  useEffect(() => {
+    if (!isAlive || tutorialStep === null) return;
+    let step3Elapsed = 0;
+    const interval = window.setInterval(() => {
+      if (tutorialStep === 0 && tutorialSignals.steerSeconds >= GAME_CONFIG.onboarding.tutorialSteerRequiredSec) {
+        setTutorialStep(1);
+      } else if (tutorialStep === 1 && tutorialSignals.eatenCount >= GAME_CONFIG.onboarding.tutorialEatRequiredCount) {
+        setTutorialStep(2);
+      } else if (tutorialStep === 2) {
+        step3Elapsed += 0.2;
+        if (
+          tutorialSignals.boostSeconds >= GAME_CONFIG.onboarding.tutorialBoostRequiredSec ||
+          step3Elapsed >= GAME_CONFIG.onboarding.tutorialStep3AutoHideSec
+        ) {
+          markTutorialCompleted();
+          setTutorialStep(null);
+        }
+      }
+    }, 200);
+    return () => window.clearInterval(interval);
+  }, [isAlive, tutorialStep]);
+
+  const handleDismissTutorial = () => {
+    markTutorialCompleted();
+    setTutorialStep(null);
+  };
 
   const handleJoin = () => {
+    setShowMenu(false);
+    resetTutorialSignals();
+    if (!isTutorialCompleted()) {
+      setTutorialStep(0);
+    }
     farmAudio.playStart();
     joinGame(playerName.trim() || undefined);
   };
@@ -140,7 +215,7 @@ export function UI() {
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between select-none">
       {/* Multi-touch floating joystick & boost button */}
       {isAlive && player && (
-        <TouchControls color={player.color} canBoost={player.score > 10} />
+        <TouchControls color={player.color} canBoost={canBoost} />
       )}
 
       {/* Top Bar */}
@@ -167,13 +242,21 @@ export function UI() {
               Hungry Chicken
             </h1>
             {isAlive && (
-              <div
-                className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#fff9ea] tabular-nums"
-                style={{ textShadow: '0 1px 3px rgba(36, 58, 16, 0.7)' }}
-              >
-                <span>Điểm: {Math.floor(player.score)}</span>
-                <span aria-hidden="true">·</span>
-                <span>Gà con: {chickCount}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#fff9ea] tabular-nums"
+                  style={{ textShadow: '0 1px 3px rgba(36, 58, 16, 0.7)' }}
+                >
+                  <span>Điểm: {Math.floor(player.score)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Gà con: {chickCount}</span>
+                </div>
+                {shieldRemainingSec > 0 && (
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef08a]/95 border border-[#b45309]/40 text-[#713f12] text-[11px] font-extrabold tabular-nums shadow-sm">
+                    <Shield size={11} className="fill-[#facc15] text-[#b45309]" />
+                    <span>Bất tử {shieldRemainingSec}s</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -226,6 +309,53 @@ export function UI() {
         </div>
       </div>
 
+      {/* Compact 3-Step First-Time Tutorial Card */}
+      <AnimatePresence>
+        {isAlive && tutorialStep !== null && TUTORIAL_STEPS[tutorialStep] && (
+          <motion.div
+            key={tutorialStep}
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+            className="fixed left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-sm pointer-events-none"
+            style={{ top: 'max(4.4rem, calc(env(safe-area-inset-top) + 3.8rem))' }}
+          >
+            <div className="bg-[#fff9ea]/95 border-2 border-[#d97706]/60 rounded-2xl px-4 py-2.5 shadow-lg flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="text-xs font-extrabold text-[#b45309] uppercase tracking-wide"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
+                    {TUTORIAL_STEPS[tutorialStep].title}
+                  </span>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    {TUTORIAL_STEPS.map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          idx <= tutorialStep ? 'bg-[#f59e0b]' : 'bg-[#d6c2a1]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs font-semibold text-[#3c2415] leading-snug">
+                  {TUTORIAL_STEPS[tutorialStep].desc}
+                </p>
+              </div>
+              <button
+                onClick={handleDismissTutorial}
+                className="pointer-events-auto shrink-0 text-[11px] font-bold text-[#8c5830] hover:text-[#3c2415] px-2 py-1 rounded-lg bg-[#f5ebd1] hover:bg-[#fde68a] transition-colors touch-manipulation"
+              >
+                Bỏ qua
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Farm Leaderboard */}
       {gameState && gameState.leaderboard.length > 0 && (
         <div
@@ -271,82 +401,78 @@ export function UI() {
         </div>
       )}
 
-      {/* Welcome / Game Over Modal */}
+      {/* Full Illustrated Farm Main Menu */}
       <AnimatePresence>
-        {(!player || isDead) && (
+        {(!player || showMenu) && !isAlive && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-40"
+          >
+            <MainMenu
+              playerName={playerName}
+              onChangeName={setPlayerName}
+              onPlay={handleJoin}
+              muted={muted}
+              onToggleAudio={handleToggleAudio}
+              leaderboard={gameState?.leaderboard ?? []}
+              playerId={playerId}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Game Over Overlay */}
+      <AnimatePresence>
+        {isDead && !showMenu && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.18 }}
-            className="absolute inset-0 z-30 flex items-center justify-center p-4 pointer-events-auto bg-[#2a4a1c]/35"
+            className="absolute inset-0 z-30 flex items-center justify-center p-4 pointer-events-auto bg-[#2a4a1c]/40"
           >
-            <div className="bg-[#fff9ea]/96 p-6 sm:p-8 rounded-3xl border-2 border-[#8c5830]/25 shadow-2xl max-w-md w-full flex flex-col items-center gap-4 sm:gap-5">
+            <div className="bg-[#fff9ea]/96 p-6 sm:p-8 rounded-3xl border-[3px] border-[#7a3408]/80 shadow-2xl max-w-md w-full flex flex-col items-center gap-4 sm:gap-5">
               <ChickenEmblem size={68} />
 
-              {isDead ? (
-                <div className="text-center space-y-1">
-                  <h2
-                    className="text-3xl sm:text-4xl font-extrabold text-[#dc2626] leading-tight"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    Đụng phải đàn khác!
-                  </h2>
-                  <p className="text-[#5c3d24] text-sm sm:text-base font-medium tabular-nums">
-                    Điểm cuối: <strong className="text-[#b45309]">{Math.floor(player.score)}</strong>
-                    {' · '}
-                    Gà con: <strong className="text-[#b45309]">{Math.max(0, Math.floor((player.score - 1) / 3))}</strong>
-                  </p>
-                </div>
-              ) : (
-                <div className="text-center space-y-1.5">
-                  <h2
-                    className="text-3xl sm:text-4xl font-extrabold text-[#3c2415] leading-none"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    Hungry Chicken
-                  </h2>
-                  <p className="text-[#5c3d24] text-xs sm:text-sm">
-                    Kiếm thật nhiều thức ăn để đàn gà của bạn lớn nhất nông trại!
-                  </p>
-                </div>
-              )}
+              <div className="text-center space-y-1">
+                <h2
+                  className="text-3xl sm:text-4xl font-extrabold text-[#dc2626] leading-tight"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {player.deathReason === 'fence' ? 'Đụng hàng rào rồi!' : 'Đụng phải đàn khác!'}
+                </h2>
+                <p className="text-[#5c3d24] text-sm sm:text-base font-medium tabular-nums">
+                  Điểm cuối: <strong className="text-[#b45309]">{Math.floor(player.score)}</strong>
+                  {' · '}
+                  Gà con: <strong className="text-[#b45309]">{getChickCount(player.score)}</strong>
+                </p>
+              </div>
 
-              {/* Food guide */}
               <div className="w-full py-2.5 px-3 rounded-2xl bg-[#f5ebd1]/80 border border-[#8c5830]/15">
                 <FoodLegend />
               </div>
 
-              {/* Optional chicken name */}
-              <form
-                onSubmit={(e: React.FormEvent) => {
-                  e.preventDefault();
-                  handleJoin();
-                }}
-                className="w-full flex flex-col gap-3"
-              >
-                <input
-                  type="text"
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  maxLength={16}
-                  placeholder="Tên chú gà của bạn (tuỳ chọn)"
-                  className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#8c5830]/25 text-[#3c2415] placeholder:text-[#8c5830]/55 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
-                />
+              <div className="w-full flex flex-col gap-2.5">
                 <button
-                  type="submit"
-                  className="w-full py-3.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#3c2415] font-extrabold text-lg rounded-xl border-b-4 border-[#b45309] active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-2 touch-manipulation"
+                  onClick={handleJoin}
+                  className="w-full py-3.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#4a2104] font-extrabold text-xl rounded-full border-2 border-[#7a3408] shadow-[0_5px_0_#9a4008] active:translate-y-1 transition-all flex items-center justify-center gap-2 touch-manipulation"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
-                  {isDead ? <RotateCcw size={20} strokeWidth={2.5} /> : <Play size={20} fill="#3c2415" />}
-                  <span>{isDead ? 'Chơi lại' : 'Chơi ngay'}</span>
+                  <RotateCcw size={20} strokeWidth={2.6} />
+                  <span>CHƠI LẠI</span>
                 </button>
-              </form>
-
-              <p className="text-[11px] sm:text-xs text-[#785130] text-center">
-                <span className="sm:hidden">Chạm kéo ngón tay để đi · Giữ BOOST để chạy nhanh</span>
-                <span className="hidden sm:inline">A / D, mũi tên hoặc kéo chuột để đi · Space / BOOST tăng tốc</span>
-              </p>
+                <button
+                  onClick={() => setShowMenu(true)}
+                  className="w-full py-2.5 bg-[#f5ebd1] hover:bg-[#fde68a] text-[#4a2104] font-extrabold text-sm rounded-xl border border-[#8c5830]/25 transition-colors flex items-center justify-center gap-2 touch-manipulation"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  <Home size={16} />
+                  <span>VỀ MENU</span>
+                </button>
+              </div>
             </div>
           </motion.div>
         )}

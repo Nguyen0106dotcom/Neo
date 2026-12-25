@@ -1,12 +1,19 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
-*/
+ */
+
+import { GAME_CONFIG, type FoodKind } from './config.ts';
+
+export type { FoodKind };
+
+export type DeathReason = 'flock' | 'fence';
 
 export type GameState = {
   players: Record<string, Player>;
   orbs: Record<string, Orb>;
   leaderboard: LeaderboardEntry[];
+  serverTime: number;
 };
 
 export type PlayerState = 'alive' | 'dead' | 'spectating';
@@ -21,9 +28,11 @@ export type Player = {
   state: PlayerState;
   currentAngle: number;
   inputs: { left: boolean; right: boolean; boost: boolean };
+  isBot?: boolean;
+  spawnedAt: number;
+  invulnerableUntil: number;
+  deathReason?: DeathReason;
 };
-
-export type FoodKind = 'corn' | 'seed' | 'berry' | 'worm' | 'golden_egg';
 
 export type Orb = {
   id: string;
@@ -39,14 +48,15 @@ export type LeaderboardEntry = {
   name: string;
   score: number;
   color: string;
+  isBot?: boolean;
 };
 
-export const WORLD_SIZE = 150;
-export const BASE_SPEED = 15;
-export const BOOST_SPEED = 30;
-export const TICK_RATE = 60; // 60 updates per second
-export const ORB_SPAWN_RATE = 0.1; // Orbs per tick
-export const MAX_ORBS = 300;
-export const INITIAL_LENGTH = 10;
-export const SEGMENT_SPACING = 0.5;
-export const TURN_SPEED = Math.PI * 3; // Radians per second
+// Re-export commonly used constants from centralized config for backward compatibility
+export const WORLD_SIZE = GAME_CONFIG.world.size;
+export const BASE_SPEED = GAME_CONFIG.movement.baseSpeed;
+export const BOOST_SPEED = GAME_CONFIG.movement.boostSpeed;
+export const TICK_RATE = GAME_CONFIG.world.tickRate;
+export const MAX_ORBS = GAME_CONFIG.food.maxOrbs;
+export const INITIAL_LENGTH = GAME_CONFIG.flock.initialScore;
+export const SEGMENT_SPACING = GAME_CONFIG.movement.segmentSpacing;
+export const TURN_SPEED = GAME_CONFIG.movement.turnSpeed;

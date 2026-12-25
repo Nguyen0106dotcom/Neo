@@ -1,11 +1,11 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
-*/
+ */
 
 import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
-import { GameState, Player } from '../shared/types';
+import { GameState } from '../shared/types';
 
 interface GameStore {
   socket: Socket | null;
@@ -15,6 +15,7 @@ interface GameStore {
   joinGame: (name?: string) => void;
   sendPlayerState: (data: any) => void;
   sendCollectOrb: (orbId: string) => void;
+  sendDropChickFood: (x: number, y: number) => void;
 }
 
 export const globalGameState: { current: GameState | null } = { current: null };
@@ -26,6 +27,22 @@ export const mobileInput: {
   targetAngle: null,
   boost: false,
 };
+
+/**
+ * High-frequency tutorial progress signals updated inside the 60fps loop
+ * without triggering React re-renders on every frame.
+ */
+export const tutorialSignals = {
+  steerSeconds: 0,
+  eatenCount: 0,
+  boostSeconds: 0,
+};
+
+export function resetTutorialSignals() {
+  tutorialSignals.steerSeconds = 0;
+  tutorialSignals.eatenCount = 0;
+  tutorialSignals.boostSeconds = 0;
+}
 
 export function resetMobileInput() {
   mobileInput.targetAngle = null;
@@ -40,7 +57,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   playerId: null,
   connect: () => {
     if (get().socket) return;
-    
+
     const socket = io({ transports: ['websocket'] });
 
     socket.on('connect_error', (err) => {
@@ -58,7 +75,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     socket.on('state', (state: GameState) => {
       globalGameState.current = state;
       const now = Date.now();
-      if (now - lastUiUpdate > 100) { // Throttle React updates to 10Hz
+      if (now - lastUiUpdate > 100) {
+        // Throttle React updates to 10Hz
         set({ gameState: state });
         lastUiUpdate = now;
       }
@@ -82,6 +100,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { socket } = get();
     if (socket) {
       socket.emit('collect_orb', orbId);
+    }
+  },
+  sendDropChickFood: (x, y) => {
+    const { socket } = get();
+    if (socket) {
+      socket.emit('drop_chick_food', { x, y });
     }
   },
 }));
